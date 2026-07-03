@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Schnäppchen-Scanner</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+  :root{
+    --bg: #12141C;
+    --led-idle: #3FA796;
+    --led-busy: #D9A441;
+    --paper: #F5F1E6;
+    --paper-dim: #ECE6D6;
+    --ink: #23201A;
+    --ink-muted: #7A7364;
+    --stamp-red: #C4392B;
+    --cashback-green: #2F7D5D;
+    --gold: #B08D3E;
+    --mono: 'Space Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    background: radial-gradient(ellipse at 50% -10%, #1E2230 0%, var(--bg) 55%);
+    min-height:100vh;
+    padding:32px 16px 80px;
+    font-family: var(--sans);
+    color: var(--ink);
+  }
+
+  .app{ max-width: 640px; margin: 0 auto; }
+
+  .device{
+    background: linear-gradient(180deg, #23273A 0%, #181B27 100%);
+    border-radius: 14px 14px 4px 4px;
+    padding: 16px 20px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
+    position: relative;
+    z-index: 2;
+  }
+  .device-title{
+    font-family: var(--mono);
+    font-weight:700;
+    letter-spacing: 0.12em;
+    color: #E9E6DC;
+    font-size: 13px;
+    text-transform: uppercase;
+  }
+  .device-sub{
+    font-family: var(--mono);
+    color: #6E7385;
+    font-size: 11px;
+    margin-top: 3px;
+    letter-spacing: 0.04em;
+  }
+  .device-right{ display:flex; align-items:center; gap:14px; }
+  .led{
+    width:9px; height:9px; border-radius:50%;
+    background: var(--led-idle);
+    box-shadow: 0 0 8px var(--led-idle);
+    transition: background .3s, box-shadow .3s;
+  }
+  .led.busy{
+    background: var(--led-busy);
+    box-shadow: 0 0 8px var(--led-busy);
+    animation: blink 1s infinite;
+  }
+  @keyframes blink{ 50%{ opacity:.35; } }
+
+  .scan-all{
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: var(--gold);
+    color: #1A1508;
+    border:none;
+    padding: 9px 14px;
+    border-radius: 6px;
+    cursor:pointer;
+    font-weight: 700;
+  }
+  .scan-all:hover{ filter: brightness(1.08); }
+  .scan-all:disabled{ opacity:.5; cursor:default; }
+
+  .slot-teeth{
+    height: 12px;
+    background:
+      linear-gradient(-45deg, transparent 6px, var(--paper) 6px),
+      linear-gradient(45deg, transparent 6px, var(--paper) 6px);
+    background-size: 12px 12px;
+    background-repeat: repeat-x;
+    margin-top: -1px;
+  }
+
+  .receipt{
+    background: var(--paper);
+    padding: 26px 26px 10px;
+    box-shadow: 0 20px 45px rgba(0,0,0,0.4);
+  }
+
+  .masthead{ text-align:center; margin-bottom: 14px; }
+  .masthead h1{
+    font-family: var(--mono);
+    font-size: 19px;
+    letter-spacing: 0.14em;
+    margin: 0 0 6px;
+    text-transform: uppercase;
+  }
+  .masthead .meta{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+
+  .divider{
+    border: none;
+    border-top: 1.5px dashed #C9C1AC;
+    margin: 14px 0;
+  }
+
+  .nav-pills{
+    display:flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content:center;
+    margin-bottom: 6px;
+    position: sticky;
+    top: 0;
+    background: var(--paper);
+    padding: 8px 0;
+    z-index: 3;
+  }
+  .nav-pill{
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--paper-dim);
+    border: 1px solid #D9D1BA;
+    color: var(--ink-muted);
+    padding: 5px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .nav-pill[data-status="done"]{ color: var(--cashback-green); border-color: var(--cashback-green); }
+  .nav-pill[data-status="loading"]{ color: var(--led-busy); border-color: var(--led-busy); }
+  .nav-pill[data-status="error"]{ color: var(--stamp-red); border-color: var(--stamp-red); }
+
+  .category{ margin-bottom: 8px; scroll-margin-top: 46px; }
+  .category-head{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    margin-bottom: 6px;
+  }
+  .category-head h2{
+    font-family: var(--mono);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin: 0;
+  }
+  .rescan-btn{
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-decoration: underline;
+    padding: 0;
+  }
+  .rescan-btn:hover{ color: var(--ink); }
+
+  .deal{ padding: 8px 0 10px; }
+  .deal-row{
+    display:flex;
+    align-items:flex-end;
+    gap: 4px;
+  }
+  .deal-title{
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 13.5px;
+    line-height: 1.3;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .deal-title:hover{ text-decoration: underline; }
+  .leader{
+    flex: 1;
+    border-bottom: 1px dotted #C2B9A2;
+    margin-bottom: 3px;
+    min-width: 10px;
+  }
+  .deal-price{
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--stamp-red);
+    white-space: nowrap;
+  }
+  .deal-tags{
+    margin-top: 4px;
+    display:flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items:center;
+  }
+  .tag{
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    padding: 2px 6px;
+    border-radius: 3px;
+  }
+  .tag.discount{ background: rgba(196,57,43,0.12); color: var(--stamp-red); }
+  .tag.cashback{ background: rgba(47,125,93,0.12); color: var(--cashback-green); }
+  .deal-uvp{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    text-decoration: line-through;
+  }
+  .deal-foot{
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #9C947F;
+    margin-top: 3px;
+  }
+  .deal-foot a{
+    color: #9C947F;
+  }
+
+  .state-box{
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    padding: 10px 0;
+  }
+  .state-box.error{ color: var(--stamp-red); }
+  .retry-btn{
+    font-family: var(--mono);
+    font-size: 10px;
+    background: none;
+    border: 1px solid var(--stamp-red);
+    color: var(--stamp-red);
+    padding: 4px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+  .scan-line{
+    position: relative;
+    height: 3px;
+    background: #E3DCC8;
+    overflow: hidden;
+    margin-top: 8px;
+    border-radius: 2px;
+  }
+  .scan-line::after{
+    content:'';
+    position:absolute;
+    top:0; left:-40%;
+    width: 40%; height: 100%;
+    background: linear-gradient(90deg, transparent, var(--led-busy), transparent);
+    animation: sweep 1.1s linear infinite;
+  }
+  @keyframes sweep{
+    0%{ left:-40%; }
+    100%{ left:100%; }
+  }
+
+  .total-block{ text-align:center; padding: 16px 0 6px; }
+  .total-label{
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .total-value{
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 30px;
+    color: var(--stamp-red);
+    margin-top: 2px;
+  }
+  .thanks{
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    letter-spacing: 0.06em;
+    margin-top: 10px;
+    text-transform: uppercase;
+  }
+  .credit{
+    text-align:center;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: #ADA48D;
+    margin-top: 6px;
+  }
+  .credit a{ color: #ADA48D; }
+
+  .barcode{
+    display:flex;
+    align-items:flex-end;
+    justify-content:center;
+    gap: 2px;
+    height: 34px;
+    margin: 14px 0 4px;
+    cursor: pointer;
+  }
+  .barcode div{ background: var(--ink); }
+  .barcode-caption{
+    text-align:center;
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--ink-muted);
+    letter-spacing: 0.15em;
+    margin-bottom: 4px;
+  }
+
+  .torn{
+    height: 14px;
+    background:
+      linear-gradient(-45deg, transparent 8px, var(--paper) 8px),
+      linear-gradient(45deg, transparent 8px, var(--paper) 8px);
+    background-size: 16px 16px;
+    background-repeat: repeat-x;
+  }
+
+  @media (max-width: 420px){
+    .device{ flex-direction: column; align-items:flex-start; gap: 10px; }
+    .device-right{ align-self: flex-end; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="device">
+    <div>
+      <div class="device-title">Schnäppchen-Scanner</div>
+      <div class="device-sub" id="deviceSub">bereit</div>
+    </div>
+    <div class="device-right">
+      <span class="led" id="led"></span>
+      <button class="scan-all" id="scanAllBtn">Alles scannen</button>
+    </div>
+  </div>
+  <div class="slot-teeth"></div>
+
+  <div class="receipt" id="receipt">
+    <div class="masthead">
+      <h1>Tagesbeleg · Bestpreise</h1>
+      <div class="meta" id="metaLine">Datum: —</div>
+    </div>
+
+    <div class="nav-pills" id="navPills"></div>
+    <hr class="divider">
+
+    <div id="categories"></div>
+
+    <hr class="divider">
+    <div class="total-block">
+      <div class="total-label">Gefundene Ersparnis heute</div>
+      <div class="total-value" id="totalValue">0,00 €</div>
+      <div class="thanks">Danke fürs Vergleichen</div>
+      <div class="credit">Deal-Daten: Community-Feeds von <a href="https://www.mydealz.de" target="_blank" rel="noopener">mydealz.de</a></div>
+    </div>
+
+    <div class="barcode-caption">Antippen zum erneuten Scannen</div>
+    <div class="barcode" id="barcode"></div>
+  </div>
+  <div class="torn"></div>
+</div>
+
+<script>
+// Kategorien mit mydealz-RSS-Kandidaten (erster funktionierender Feed gewinnt).
+// Fallback ist immer der "Hot"-Feed, gefiltert nach Stichwörtern.
+const CATEGORIES = [
+  { slug:'elektronik',   label:'Elektronik & Technik',
+    feeds:['https://www.mydealz.de/rss/gruppe/elektronik'],
+    keywords:['tv','monitor','laptop','notebook','ssd','kopfhörer','soundbar','smartwatch','tablet','kamera','nas','router','usb','oled'] },
+  { slug:'handy',        label:'Handytarife & Internet',
+    feeds:['https://www.mydealz.de/rss/gruppe/handytarife','https://www.mydealz.de/rss/gruppe/telefonie-internet-tv'],
+    keywords:['tarif','allnet','gb ','5g','prepaid','dsl','glasfaser','sim','vodafone','telekom','o2','internet'] },
+  { slug:'haushalt',     label:'Haushalt & Wohnen',
+    feeds:['https://www.mydealz.de/rss/gruppe/home-living','https://www.mydealz.de/rss/gruppe/haushalt'],
+    keywords:['saugroboter','staubsauger','waschmaschine','matratze','lampe','möbel','küche','airfryer','kaffeevollautomat','geschirr','bett'] },
+  { slug:'mode',         label:'Mode & Sport',
+    feeds:['https://www.mydealz.de/rss/gruppe/fashion','https://www.mydealz.de/rss/gruppe/mode'],
+    keywords:['sneaker','schuhe','jacke','adidas','nike','levis','shirt','hose','sport','fahrrad','fitness','trikot'] },
+  { slug:'reisen',       label:'Reisen & Freizeit',
+    feeds:['https://www.mydealz.de/rss/gruppe/reisen'],
+    keywords:['hotel','flug','urlaub','übernachtung','bahn','kreuzfahrt','reise','ticket','freizeitpark','nächte'] },
+  { slug:'gaming',       label:'Gaming',
+    feeds:['https://www.mydealz.de/rss/gruppe/gaming'],
+    keywords:['ps5','xbox','switch','steam','nintendo','playstation','controller','spiel','game','konsole'] },
+  { slug:'auto',         label:'Auto & Mobilität',
+    feeds:['https://www.mydealz.de/rss/gruppe/auto-motorrad','https://www.mydealz.de/rss/gruppe/auto'],
+    keywords:['leasing','reifen','auto','motorrad','e-bike','ebike','wallbox','dashcam','kfz','fahrrad'] },
+  { slug:'lebensmittel', label:'Lebensmittel & Cashback',
+    feeds:['https://www.mydealz.de/rss/gruppe/lebensmittel','https://www.mydealz.de/rss/gruppe/supermarkt'],
+    keywords:['kaffee','payback','cashback','rewe','lidl','aldi','edeka','netto','kaufland','dm','rossmann','coupon'] },
+];
+
+const HOT_FEED = 'https://www.mydealz.de/rss/hot';
+const DEALS_PER_CATEGORY = 5;
+
+// Öffentliche CORS-Proxys – der erste erreichbare gewinnt
+const PROXIES = [
+  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+  u => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+];
+
+let state = {};
+CATEGORIES.forEach(c => state[c.slug] = { status:'idle', deals:[], scannedAt:null, error:null });
+let hotFeedCache = null; // einmal laden, mehrfach filtern
+
+function todayKey(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function storageKey(slug){ return 'deals:' + todayKey() + ':' + slug; }
+
+function cleanupOldCache(){
+  const prefix = 'deals:';
+  const today = 'deals:' + todayKey();
+  const remove = [];
+  for(let i=0; i<localStorage.length; i++){
+    const k = localStorage.key(i);
+    if(k && k.startsWith(prefix) && !k.startsWith(today)) remove.push(k);
+  }
+  remove.forEach(k => localStorage.removeItem(k));
+}
+
+function parseEuro(str){
+  if(str == null) return null;
+  const cleaned = String(str).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',', '.');
+  const n = parseFloat(cleaned);
+  return isNaN(n) ? null : n;
+}
+function formatEuro(n){
+  return n.toLocaleString('de-DE', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' €';
+}
+
+async function fetchViaProxy(url){
+  let lastErr = null;
+  for(const wrap of PROXIES){
+    try{
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+      const resp = await fetch(wrap(url), { signal: ctrl.signal });
+      clearTimeout(timer);
+      if(!resp.ok) throw new Error('HTTP ' + resp.status);
+      const text = await resp.text();
+      if(!text || text.length < 100) throw new Error('leere Antwort');
+      return text;
+    }catch(e){
+      lastErr = e;
+    }
+  }
+  throw new Error('Alle Proxys fehlgeschlagen (' + (lastErr ? lastErr.message : '?') + ')');
+}
+
+function stripHtml(html){
+  const div = document.createElement('div');
+  div.innerHTML = html || '';
+  return (div.textContent || '').trim();
+}
+
+function parseFeed(xmlText){
+  const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+  if(doc.querySelector('parsererror')) throw new Error('Feed nicht lesbar');
+  const items = Array.from(doc.querySelectorAll('item'));
+  if(!items.length) throw new Error('Feed leer');
+  return items.map(item => {
+    const get = tag => {
+      const el = item.querySelector(tag);
+      return el ? el.textContent.trim() : '';
+    };
+    const title = get('title');
+    const desc = stripHtml(get('description'));
+    // mydealz liefert Preis/Merchant teils in eigenen Namespaces
+    let price = null, merchant = '';
+    Array.from(item.children).forEach(ch => {
+      const name = (ch.tagName || '').toLowerCase();
+      if(name.endsWith('price') && ch.textContent) price = ch.textContent.trim();
+      if(name.endsWith('merchant')) merchant = ch.getAttribute('name') || ch.textContent.trim() || '';
+    });
+    return { title, link: get('link'), pubDate: get('pubDate'), desc, feedPrice: price, merchant };
+  });
+}
+
+// Preis & UVP aus Titel/Beschreibung ziehen: "für 279,99€ statt 323,95€", "279,99 € (UVP 349€)"
+function extractPrices(item){
+  const text = item.title + ' ' + item.desc;
+  const euro = '(\\d{1,4}(?:\\.\\d{3})?(?:,\\d{1,2})?)\\s*€';
+  let price = item.feedPrice ? parseEuro(item.feedPrice) : null;
+  let uvp = null;
+
+  const statt = text.match(new RegExp('statt\\s*(?:UVP\\s*)?' + euro, 'i'))
+             || text.match(new RegExp('\\(?\\s*UVP:?\\s*' + euro, 'i'))
+             || text.match(new RegExp('Vergleichspreis:?\\s*' + euro, 'i'));
+  if(statt) uvp = parseEuro(statt[1]);
+
+  if(price == null){
+    const fuer = text.match(new RegExp('für\\s*(?:nur\\s*)?' + euro, 'i'));
+    if(fuer) price = parseEuro(fuer[1]);
+  }
+  if(price == null){
+    const any = text.match(new RegExp(euro));
+    if(any) price = parseEuro(any[1]);
+  }
+  if(uvp != null && price != null && uvp <= price) uvp = null;
+  return { price, uvp };
+}
+
+function detectCashback(item){
+  const t = (item.title + ' ' + item.desc).toLowerCase();
+  if(t.includes('cashback')) return 'Cashback-Aktion';
+  if(t.includes('payback')) return 'Payback-Punkte';
+  if(t.includes('shoop')) return 'Shoop-Cashback';
+  return null;
+}
+
+function cleanTitle(title){
+  // Preisangaben am Ende des Titels kürzen, der Preis steht separat
+  return title
+    .replace(/\s*[|·–-]\s*(für\s*)?\d{1,4}(?:\.\d{3})?(?:,\d{1,2})?\s*€.*$/i, '')
+    .replace(/\s*für\s*(nur\s*)?\d{1,4}(?:\.\d{3})?(?:,\d{1,2})?\s*€.*$/i, '')
+    .trim();
+}
+
+function toDeal(item){
+  const { price, uvp } = extractPrices(item);
+  let discount = null;
+  if(price != null && uvp != null && uvp > 0) discount = Math.round((1 - price/uvp) * 100);
+  return {
+    title: cleanTitle(item.title) || item.title,
+    link: item.link,
+    price, uvp, discount,
+    cashback: detectCashback(item),
+    merchant: item.merchant,
+    pubDate: item.pubDate
+  };
+}
+
+async function getHotFeed(){
+  if(hotFeedCache) return hotFeedCache;
+  const xml = await fetchViaProxy(HOT_FEED);
+  hotFeedCache = parseFeed(xml);
+  return hotFeedCache;
+}
+
+async function loadCategoryDeals(category){
+  // 1. Gruppen-Feeds versuchen
+  for(const feedUrl of category.feeds){
+    try{
+      const xml = await fetchViaProxy(feedUrl);
+      const items = parseFeed(xml);
+      return { deals: items.slice(0, DEALS_PER_CATEGORY).map(toDeal), fromHot: false };
+    }catch(e){ /* nächsten Kandidaten versuchen */ }
+  }
+  // 2. Fallback: Hot-Feed nach Stichwörtern filtern
+  const hot = await getHotFeed();
+  const matched = hot.filter(item => {
+    const t = (item.title + ' ' + item.desc).toLowerCase();
+    return category.keywords.some(kw => t.includes(kw));
+  });
+  if(!matched.length) throw new Error('Keine passenden Deals im Hot-Feed');
+  return { deals: matched.slice(0, DEALS_PER_CATEGORY).map(toDeal), fromHot: true };
+}
+
+async function scanCategory(slug, force){
+  const category = CATEGORIES.find(c => c.slug === slug);
+  if(!force && (state[slug].status === 'done' || state[slug].status === 'loading')) return;
+
+  state[slug].status = 'loading';
+  state[slug].error = null;
+  renderCategory(slug);
+  updateDeviceStatus();
+
+  try{
+    const result = await loadCategoryDeals(category);
+    state[slug].deals = result.deals;
+    state[slug].fromHot = result.fromHot;
+    state[slug].status = 'done';
+    state[slug].scannedAt = new Date().toISOString();
+    try{
+      localStorage.setItem(storageKey(slug), JSON.stringify({
+        deals: result.deals, fromHot: result.fromHot, scannedAt: state[slug].scannedAt
+      }));
+    }catch(e){ /* Speicher voll o.ä. – Anzeige funktioniert trotzdem */ }
+  }catch(e){
+    state[slug].status = 'error';
+    state[slug].error = e.message || 'Unbekannter Fehler';
+  }
+
+  renderCategory(slug);
+  updateDeviceStatus();
+  updateTotal();
+}
+
+function loadCachedCategory(slug){
+  try{
+    const raw = localStorage.getItem(storageKey(slug));
+    if(raw){
+      const parsed = JSON.parse(raw);
+      state[slug].deals = parsed.deals || [];
+      state[slug].fromHot = !!parsed.fromHot;
+      state[slug].scannedAt = parsed.scannedAt || null;
+      state[slug].status = 'done';
+    }
+  }catch(e){ /* kein Cache */ }
+}
+
+async function scanAll(){
+  document.getElementById('scanAllBtn').disabled = true;
+  await Promise.all(CATEGORIES.map(c => scanCategory(c.slug, false)));
+  document.getElementById('scanAllBtn').disabled = false;
+}
+
+function updateDeviceStatus(){
+  const anyLoading = Object.values(state).some(s => s.status === 'loading');
+  const led = document.getElementById('led');
+  const sub = document.getElementById('deviceSub');
+  led.classList.toggle('busy', anyLoading);
+  const doneCount = Object.values(state).filter(s => s.status === 'done').length;
+  sub.textContent = anyLoading ? 'scanne …' : doneCount + '/' + CATEGORIES.length + ' Kategorien gescannt';
+  document.getElementById('metaLine').textContent = 'Datum: ' + new Date().toLocaleDateString('de-DE', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  CATEGORIES.forEach(c => {
+    const pill = document.querySelector('.nav-pill[data-slug="' + c.slug + '"]');
+    if(pill) pill.dataset.status = state[c.slug].status;
+  });
+}
+
+function updateTotal(){
+  let sum = 0;
+  Object.values(state).forEach(s => {
+    (s.deals || []).forEach(d => {
+      if(d.price != null && d.uvp != null && d.uvp > d.price) sum += (d.uvp - d.price);
+    });
+  });
+  document.getElementById('totalValue').textContent = formatEuro(sum);
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function dealHtml(d){
+  return '<div class="deal">'
+    + '<div class="deal-row">'
+    +   '<a class="deal-title" href="' + escapeHtml(d.link) + '" target="_blank" rel="noopener">' + escapeHtml(d.title) + '</a>'
+    +   '<span class="leader"></span>'
+    +   '<span class="deal-price">' + (d.price != null ? formatEuro(d.price) : '–') + '</span>'
+    + '</div>'
+    + '<div class="deal-tags">'
+    +   (d.uvp != null ? '<span class="deal-uvp">' + formatEuro(d.uvp) + '</span>' : '')
+    +   (d.discount ? '<span class="tag discount">-' + d.discount + '%</span>' : '')
+    +   (d.cashback ? '<span class="tag cashback">' + escapeHtml(d.cashback) + '</span>' : '')
+    + '</div>'
+    + '<div class="deal-foot">'
+    +   (d.merchant ? escapeHtml(d.merchant) + ' · ' : '')
+    +   '<a href="' + escapeHtml(d.link) + '" target="_blank" rel="noopener">zum Deal ↗</a>'
+    + '</div>'
+    + '</div>';
+}
+
+function renderCategory(slug){
+  const el = document.getElementById('cat-' + slug);
+  if(!el) return;
+  const s = state[slug];
+  const body = el.querySelector('.category-body');
+
+  if(s.status === 'idle'){
+    body.innerHTML = '<div class="state-box">Noch nicht gescannt.</div>';
+  } else if(s.status === 'loading'){
+    body.innerHTML = '<div class="state-box">Scanne …<div class="scan-line"></div></div>';
+  } else if(s.status === 'error'){
+    body.innerHTML = '<div class="state-box error">Fehler: ' + escapeHtml(s.error) + '</div>'
+      + '<button class="retry-btn" onclick="scanCategory(\'' + slug + '\', true)">Erneut versuchen</button>';
+  } else if(s.status === 'done'){
+    if(!s.deals.length){
+      body.innerHTML = '<div class="state-box">Keine Treffer gefunden.</div>';
+    } else {
+      body.innerHTML = s.deals.map(dealHtml).join('')
+        + (s.fromHot ? '<div class="state-box">Quelle: Hot-Deals, nach Stichwörtern gefiltert</div>' : '');
+    }
+  }
+}
+
+function buildLayout(){
+  const nav = document.getElementById('navPills');
+  const catsEl = document.getElementById('categories');
+  nav.innerHTML = CATEGORIES.map(c => '<a class="nav-pill" data-slug="' + c.slug + '" data-status="idle" href="#cat-' + c.slug + '">' + c.label + '</a>').join('');
+  catsEl.innerHTML = CATEGORIES.map(c =>
+    '<div class="category" id="cat-' + c.slug + '">'
+    + '<div class="category-head">'
+    +   '<h2>' + c.label + '</h2>'
+    +   '<button class="rescan-btn" onclick="scanCategory(\'' + c.slug + '\', true)">rescan</button>'
+    + '</div>'
+    + '<div class="category-body"></div>'
+    + '</div><hr class="divider">'
+  ).join('');
+  buildBarcode();
+}
+
+function buildBarcode(){
+  const bc = document.getElementById('barcode');
+  bc.innerHTML = '';
+  for(let i=0;i<46;i++){
+    const bar = document.createElement('div');
+    bar.style.width = (Math.random() > 0.75 ? 3 : 1) + 'px';
+    bar.style.height = (18 + Math.random() * 16) + 'px';
+    bc.appendChild(bar);
+  }
+  bc.onclick = () => { hotFeedCache = null; CATEGORIES.forEach(c => scanCategory(c.slug, true)); };
+}
+
+function init(){
+  cleanupOldCache();
+  buildLayout();
+  CATEGORIES.forEach(c => { loadCachedCategory(c.slug); renderCategory(c.slug); });
+  updateDeviceStatus();
+  updateTotal();
+  document.getElementById('scanAllBtn').addEventListener('click', scanAll);
+
+  // Beim Öffnen automatisch scannen, wenn heute noch nichts gecacht ist
+  if(Object.values(state).every(s => s.status === 'idle')) scanAll();
+}
+
+init();
+</script>
+</body>
+</html>
